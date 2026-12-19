@@ -36,6 +36,8 @@
     <false/>
     <key>SURequireSignedFeed</key>
     <true/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
     <key>SUAllowsPackageUpdates</key>
     <false/>
     <key>SUPublicEDKey</key>

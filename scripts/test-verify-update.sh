@@ -39,6 +39,14 @@ expect_failure() {
 }
 make_feed 4
 verify
+# Sparkle rejects this configuration at startup even with valid signatures.
+cp "$tmp/info.plist" "$tmp/valid.plist"
+plutil -remove SUVerifyUpdateBeforeExtraction "$tmp/info.plist"
+expect_failure "missing verification before extraction"
+plutil -insert SUVerifyUpdateBeforeExtraction -bool false "$tmp/info.plist"
+expect_failure "disabled verification before extraction"
+cp "$tmp/valid.plist" "$tmp/info.plist"
+verify
 sed -i '' 's/<item>/<item> /' "$tmp/appcast.xml"
 expect_failure "edited XML"
 make_feed 5

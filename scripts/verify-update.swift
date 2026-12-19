@@ -19,6 +19,10 @@ guard arguments.count == 5,
     fail("Missing or invalid Sparkle distribution settings.")
 }
 
+guard info["SUVerifyUpdateBeforeExtraction"] as? Bool == true else {
+    fail("Sparkle cannot start with SURequireSignedFeed enabled unless SUVerifyUpdateBeforeExtraction is also enabled.")
+}
+
 let key = try Curve25519.Signing.PublicKey(rawRepresentation: keyData)
 let feed = try Data(contentsOf: URL(fileURLWithPath: arguments[2]))
 // Sparkle's signAppcast appends a signature comment after the exact signed bytes.

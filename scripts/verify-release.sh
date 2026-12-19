@@ -99,6 +99,7 @@ fi
 
 download_url_prefix="${SPARKLE_DOWNLOAD_URL_PREFIX:-https://github.com/steveneely/simple-podcast-manager/releases/download/${release_tag}/}"
 swift "$script_dir/verify-update.swift" "$info_plist" "$appcast_path" "$update_dmg_path" "$download_url_prefix"
+swift -swift-version 6 -F "$app_path/Contents/Frameworks" "$script_dir/verify-updater-startup.swift" "$info_plist"
 
 if grep -q "Build ${bundle_version}\\." "$appcast_path"; then
   echo "Appcast release notes are too generic. Describe the user-visible update details for Sparkle." >&2

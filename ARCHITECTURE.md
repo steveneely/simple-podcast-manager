@@ -363,10 +363,11 @@ Update design:
 - `SUAllowsAutomaticUpdates` is false so a background check can notify the user but cannot silently download, install, or relaunch the app
 - all development runs disable update checks through the same `AppIdentity` policy used for data routing; only explicitly marked distribution bundles outside a checkout can initialize Sparkle
 - Sparkle reads an HTTPS appcast from `SUFeedURL`
-- Sparkle verifies update archives with the public EdDSA key in `SUPublicEDKey`
+- Sparkle requires a signed appcast, disallows package installers, and verifies DMG updates with the public EdDSA key in `SUPublicEDKey`
 - Sparkle compares the numeric `CFBundleVersion` to determine whether an update is newer
 - `CFBundleShortVersionString` is the user-visible version shown in update UI
 - `SPMReleaseTag` identifies the matching GitHub release artifact
+- release verification checks the final appcast and DMG signatures and byte lengths against the bundled public key. Publish the generated XML byte-for-byte without post-processing.
 - the appcast keeps only the current installer and embeds the cumulative `SPARKLE_CHANGELOG.html`
 - each changelog section is labeled with its numeric `CFBundleVersion`; Sparkle marks the installed version and the embedded CSS shows newer releases, keeps the installed release as a muted boundary, and hides older releases
 - users on an unrecognized older build see the complete retained changelog, which is the safe fallback

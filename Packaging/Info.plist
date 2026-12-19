@@ -34,6 +34,10 @@
     <string>https://steveneely.github.io/simple-podcast-manager/appcast.xml</string>
     <key>SUAllowsAutomaticUpdates</key>
     <false/>
+    <key>SURequireSignedFeed</key>
+    <true/>
+    <key>SUAllowsPackageUpdates</key>
+    <false/>
     <key>SUPublicEDKey</key>
     <string>fP2mGvCCS4ovgxgnqwvSRKAZUAJLTZ1GuhI6sWFX4hM=</string>
 </dict>

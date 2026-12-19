@@ -97,20 +97,8 @@ if ! otool -l "${app_path}/Contents/MacOS/${app_name}" | grep -q "@executable_pa
   exit 1
 fi
 
-if ! grep -q "<sparkle:version>${bundle_version}</sparkle:version>" "$appcast_path"; then
-  echo "Appcast does not contain bundle version $bundle_version." >&2
-  exit 1
-fi
-
-if ! grep -q "/releases/download/${release_tag}/" "$appcast_path"; then
-  echo "Appcast enclosure URL does not include release tag ${release_tag}." >&2
-  exit 1
-fi
-
-if ! grep -q 'sparkle:edSignature=' "$appcast_path"; then
-  echo "Appcast does not include Sparkle EdDSA signatures." >&2
-  exit 1
-fi
+download_url_prefix="${SPARKLE_DOWNLOAD_URL_PREFIX:-https://github.com/steveneely/simple-podcast-manager/releases/download/${release_tag}/}"
+swift "$script_dir/verify-update.swift" "$info_plist" "$appcast_path" "$update_dmg_path" "$download_url_prefix"
 
 if grep -q "Build ${bundle_version}\\." "$appcast_path"; then
   echo "Appcast release notes are too generic. Describe the user-visible update details for Sparkle." >&2
@@ -198,55 +186,6 @@ if parser.releases[0] != (bundle_version, release_tag):
         file=sys.stderr,
     )
     sys.exit(1)
-PY
-then
-  exit 1
-fi
-
-if ! /usr/bin/python3 - "$appcast_path" <<'PY'
-import re
-import sys
-import xml.etree.ElementTree as ET
-
-appcast_path = sys.argv[1]
-root = ET.parse(appcast_path).getroot()
-for enclosure in root.findall(".//enclosure"):
-    url = enclosure.attrib.get("url", "")
-    match = re.search(r"/releases/download/(v[^/]+)/SimplePodcastManager-(v[^/]+)\.dmg$", url)
-    if not match:
-        print(f"Appcast enclosure URL has unexpected format: {url}", file=sys.stderr)
-        sys.exit(1)
-    release_tag, file_tag = match.groups()
-    if release_tag != file_tag:
-        print(f"Appcast enclosure URL release tag {release_tag} does not match DMG tag {file_tag}.", file=sys.stderr)
-        sys.exit(1)
-PY
-then
-  exit 1
-fi
-
-if ! /usr/bin/python3 - "$appcast_path" "$bundle_version" "$short_version" <<'PY'
-import sys
-import xml.etree.ElementTree as ET
-
-appcast_path, bundle_version, short_version = sys.argv[1:4]
-current_version = int(bundle_version)
-root = ET.parse(appcast_path).getroot()
-namespace = {"sparkle": "http://www.andymatuschak.org/xml-namespaces/sparkle"}
-
-for item in root.findall(".//item"):
-    item_version_text = item.findtext("sparkle:version", namespaces=namespace)
-    item_short_version = item.findtext("sparkle:shortVersionString", namespaces=namespace)
-    if item_version_text is None or item_short_version is None:
-        continue
-    item_version = int(item_version_text)
-    if item_version < current_version and item_short_version == short_version:
-        print(
-            f"CFBundleShortVersionString ({short_version}) matches older appcast build {item_version}. "
-            "Choose a new user-visible semver version for this release.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
 PY
 then
   exit 1

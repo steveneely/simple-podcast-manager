@@ -207,7 +207,6 @@ if [[ "${SKIP_SPARKLE_APPCAST:-0}" != "1" ]]; then
   release_notes_source="${RELEASE_NOTES_PATH:-${repo_root}/RELEASE_NOTES.md}"
   sparkle_changelog_source="${SPARKLE_CHANGELOG_PATH:-${repo_root}/SPARKLE_CHANGELOG.html}"
   download_url_prefix="${SPARKLE_DOWNLOAD_URL_PREFIX:-https://github.com/steveneely/simple-podcast-manager/releases/download/${release_tag}/}"
-  maximum_versions="${SPARKLE_MAXIMUM_VERSIONS:-1}"
 
   if [[ ! -s "$release_notes_source" ]]; then
     echo "Release notes are required for Sparkle updates: $release_notes_source" >&2
@@ -249,12 +248,13 @@ if [[ "${SKIP_SPARKLE_APPCAST:-0}" != "1" ]]; then
   "$sparkle_generate_appcast" \
     --download-url-prefix "$download_url_prefix" \
     --embed-release-notes \
-    --maximum-versions "$maximum_versions" \
+    --maximum-versions 1 \
     --maximum-deltas 0 \
     -o "${updates_dir}/appcast.xml" \
     "$updates_dir"
 
-  /usr/bin/perl -0pi -e 's{/releases/download/[^/]+/(SimplePodcastManager-(v[^/]+)\.dmg)}{/releases/download/$2/$1}g' "${updates_dir}/appcast.xml"
+  # generate_appcast signs the final XML based on SURequireSignedFeed.
+  # Never rewrite URLs after signing.
 fi
 
 echo "$dmg_path"

@@ -6,6 +6,47 @@ import Testing
 @MainActor
 struct PreparationPreviewViewModelTests {
     @Test
+    func retainsDownloadTitleAndDistinctRenamesAcrossReload() async throws {
+        let id = UUID()
+        let original = DownloadedEpisodeRecord(
+            subscriptionID: id, episodeID: "guid", episodeTitle: "Story",
+            preparationAction: .passthroughMP3, downloadedAt: Date(timeIntervalSince1970: 0)
+        )
+        let originalData = try JSONEncoder().encode(original)
+        #expect(!String(decoding: originalData, as: UTF8.self).contains("titleAliases"))
+        let legacy = try JSONDecoder().decode(DownloadedEpisodeRecord.self, from: originalData)
+        let store = InMemoryDownloadedEpisodeStore(downloadedEpisodes: [legacy])
+        let model = makeViewModel(
+            workspaceURL: FileManager.default.temporaryDirectory,
+            preparedStore: InMemoryPreparedEpisodeStore(), downloadedStore: store
+        )
+        try await model.applyPersistedState(preparedEpisodes: [], downloadedEpisodes: [legacy])
+        var episode = Episode(
+            id: "guid", subscriptionID: id, podcastTitle: "Podcast", title: "Story Part 1",
+            enclosureURL: URL(string: "https://example.com/a.mp3")!,
+            sourceFeedURL: URL(string: "https://example.com/rss")!
+        )
+        model.rememberEpisodeTitles([episode])
+        episode.title = "Story Part 1: Guns"
+        model.rememberEpisodeTitles([episode])
+        model.rememberEpisodeTitles([episode])
+        var other = episode
+        other.subscriptionID = UUID()
+        other.title = "Other podcast"
+        model.rememberEpisodeTitles([other])
+        let data = try JSONEncoder().encode(store.loadDownloadedEpisodes())
+        let restored = try JSONDecoder().decode([DownloadedEpisodeRecord].self, from: data)
+        try await model.applyPersistedState(preparedEpisodes: [], downloadedEpisodes: restored)
+        #expect(model.downloadedRecord(for: episode)?.knownTitles == ["Story", "Story Part 1", "Story Part 1: Guns"])
+        #expect(model.preparedEpisodes.isEmpty)
+
+        await model.prepare([episode], settings: AppSettings())
+        let redownload = try #require(store.downloadedEpisodes.first)
+        #expect(redownload.episodeTitle == episode.title)
+        #expect(redownload.knownTitles == ["Story Part 1: Guns", "Story", "Story Part 1"])
+    }
+
+    @Test
     func retainedEpisodeCanBeRemovedAndHistoryDoesNotKeepItsRowVisible() async throws {
         let workspace = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)

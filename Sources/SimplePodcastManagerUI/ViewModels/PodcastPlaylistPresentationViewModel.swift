@@ -152,6 +152,7 @@ enum PodcastPlaylistPresentationBuilder {
 
             for episode in currentEpisodes {
                 let deviceFileURL = deviceFilesByStem[EpisodeFileName.fileStem(for: episode)]
+                    ?? managedInventory?.conservativeMatch(for: episode)
                     ?? conservativeMatches[episode.id]
                 if let deviceFileURL {
                     matchedDeviceFiles.insert(deviceFileURL.standardizedFileURL)

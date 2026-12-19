@@ -193,8 +193,19 @@ public struct MainView: View {
 
             async let refreshedFeeds: Void = refreshPodcastsForStartup()
             await devices
+            let episodesBeforeScan = podcastPreviewViewModel.allEpisodes
             async let deviceLibrary: Void = refreshDeviceLibrary()
             _ = await (refreshedFeeds, deviceLibrary)
+            // The concurrent scan may have indexed cached titles before RSS refresh finished.
+            if deviceLibraryViewModel.managedInventory != nil,
+               episodesBeforeScan != podcastPreviewViewModel.allEpisodes {
+                deviceLibraryViewModel.rebuildFileIndex(
+                    subscriptions: viewModel.podcastSubscriptions,
+                    episodes: viewModel.podcastSubscriptions.flatMap { allEpisodes(for: $0) },
+                    downloads: preparationPreviewViewModel.downloadedEpisodes
+                )
+                rebuildSyncPlan()
+            }
             startupPerformanceTracker.mark("background startup work complete")
         }
         .sheet(item: $podcastEpisodeDownloadPresentation) { presentation in
@@ -1415,6 +1426,7 @@ public struct MainView: View {
                 discoveredEpisodeCount: discoveredEpisodeCount
             )
         }
+        preparationPreviewViewModel.rememberEpisodeTitles(podcastPreviewViewModel.allEpisodes)
         downloadedEpisodesForCurrentSummary = PodcastRefreshEpisodeDetail.merging(
             downloadedEpisodesForCurrentSummary,
             with: outcome.downloadedEpisodes.map(PodcastRefreshEpisodeDetail.init)
@@ -1564,7 +1576,8 @@ public struct MainView: View {
         await deviceLibraryViewModel.refresh(
             device: deviceViewModel.selectedDevice,
             subscriptions: viewModel.podcastSubscriptions,
-            episodes: viewModel.podcastSubscriptions.flatMap { allEpisodes(for: $0) }
+            episodes: viewModel.podcastSubscriptions.flatMap { allEpisodes(for: $0) },
+            downloads: preparationPreviewViewModel.downloadedEpisodes
         )
         pruneManualDeletionTargets()
         pruneOtherAudioDeletionTargets()
@@ -1823,7 +1836,8 @@ public struct MainView: View {
         await deviceLibraryViewModel.updateAfterRemovingPodcasts(
             device: deviceViewModel.selectedDevice,
             subscriptions: viewModel.podcastSubscriptions,
-            episodes: viewModel.podcastSubscriptions.flatMap { allEpisodes(for: $0) }
+            episodes: viewModel.podcastSubscriptions.flatMap { allEpisodes(for: $0) },
+            downloads: preparationPreviewViewModel.downloadedEpisodes
         )
         pruneManualDeletionTargets()
         pruneOtherAudioDeletionTargets()

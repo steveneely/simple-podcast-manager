@@ -13,7 +13,7 @@ public final class PreparationPreviewViewModel {
     private let store: any PreparedEpisodeStore
     private let downloadedEpisodeStore: any DownloadedEpisodeStore
     private let fileDeleter: any PreparedMediaFileDeleting
-    private var downloadedEpisodes: [DownloadedEpisodeRecord]
+    public private(set) var downloadedEpisodes: [DownloadedEpisodeRecord]
     private var failures: [PreparationFailure]
     private var preparingEpisodesByID: [EpisodePreparationID: Episode]
     private var preparedEpisodesByID: [EpisodePreparationID: PreparedEpisode]
@@ -337,6 +337,25 @@ public final class PreparationPreviewViewModel {
         }
     }
 
+    // Keep the title at download time intact, even when a later refresh changes the RSS title.
+    func rememberEpisodeTitles(_ episodes: [Episode]) {
+        var changes: [String: DownloadedEpisodeRecord] = [:]
+        for episode in episodes {
+            guard let previous = downloadedRecord(for: episode) else { continue }
+            var record = changes[previous.id] ?? previous
+            record.rememberTitle(episode.title)
+            if record != previous { changes[record.id] = record }
+        }
+        guard !changes.isEmpty else { return }
+        do {
+            try downloadedEpisodeStore.mergeDownloadedEpisodes(Array(changes.values))
+            downloadedEpisodes = downloadedEpisodes.map { changes[$0.id] ?? $0 }
+            rebuildIndexes()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
     private func recordDownloadedEpisodes(_ preparedEpisodes: [PreparedEpisode]) -> [DownloadedEpisodeRecord] {
         guard !preparedEpisodes.isEmpty else { return [] }
 
@@ -344,13 +363,16 @@ public final class PreparationPreviewViewModel {
         var newRecords: [DownloadedEpisodeRecord] = []
         for preparedEpisode in preparedEpisodes {
             guard let subscriptionID = preparedEpisode.episode.subscriptionID else { continue }
-            let record = DownloadedEpisodeRecord(
+            var record = DownloadedEpisodeRecord(
                 subscriptionID: subscriptionID,
                 episodeID: preparedEpisode.episode.id,
                 episodeTitle: preparedEpisode.episode.title,
                 preparationAction: preparedEpisode.preparationAction,
                 downloadedAt: preparedEpisode.preparedAt
             )
+            if let previous = recordsByID[record.id] {
+                for title in previous.knownTitles { record.rememberTitle(title) }
+            }
             recordsByID[record.id] = record
             newRecords.append(record)
         }

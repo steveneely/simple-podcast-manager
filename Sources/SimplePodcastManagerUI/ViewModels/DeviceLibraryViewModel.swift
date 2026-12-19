@@ -20,7 +20,6 @@ public final class DeviceLibraryViewModel {
     private let safetyValidator: SafetyValidator
     private var filesBySubscriptionID: [UUID: [URL]]
     private var filesByEpisodeStemBySubscriptionID: [UUID: [String: URL]]
-    private var conservativelyMatchedFilesByEpisodeIDBySubscriptionID: [UUID: [String: URL]]
     private var latestRefreshID: UUID?
     private var latestOtherAudioReviewID: UUID?
     private var inventoryTask: Task<(ManagedDeviceLibraryInventory, Bool), Error>?
@@ -40,7 +39,6 @@ public final class DeviceLibraryViewModel {
         self.safetyValidator = safetyValidator
         self.filesBySubscriptionID = [:]
         self.filesByEpisodeStemBySubscriptionID = [:]
-        self.conservativelyMatchedFilesByEpisodeIDBySubscriptionID = [:]
         self.otherAudioFiles = []
         self.hasOtherAudioAvailable = false
         self.isReviewingOtherAudio = false
@@ -54,7 +52,8 @@ public final class DeviceLibraryViewModel {
     public func refresh(
         device: DeviceInfo?,
         subscriptions: [PodcastSubscription],
-        episodes: [Episode] = []
+        episodes: [Episode] = [],
+        downloads: [DownloadedEpisodeRecord] = []
     ) async {
         inventoryTask?.cancel()
         cancelOtherAudioReview(clearResults: true)
@@ -65,7 +64,6 @@ public final class DeviceLibraryViewModel {
         guard let device else {
             filesBySubscriptionID = [:]
             filesByEpisodeStemBySubscriptionID = [:]
-            conservativelyMatchedFilesByEpisodeIDBySubscriptionID = [:]
             managedInventory = nil
             isRefreshingManagedInventory = false
             lastErrorMessage = nil
@@ -106,7 +104,7 @@ public final class DeviceLibraryViewModel {
             filesBySubscriptionID = Dictionary(uniqueKeysWithValues: subscriptions.map {
                 ($0.id, inventory.files(for: $0))
             })
-            rebuildFileIndex(subscriptions: subscriptions, episodes: episodes)
+            rebuildFileIndex(subscriptions: subscriptions, episodes: episodes, downloads: downloads)
             isRefreshingManagedInventory = false
             lastErrorMessage = nil
             inventoryTask = nil
@@ -116,7 +114,6 @@ public final class DeviceLibraryViewModel {
             guard latestRefreshID == refreshID else { return }
             filesBySubscriptionID = [:]
             filesByEpisodeStemBySubscriptionID = [:]
-            conservativelyMatchedFilesByEpisodeIDBySubscriptionID = [:]
             managedInventory = nil
             hasOtherAudioAvailable = false
             isRefreshingManagedInventory = false
@@ -128,13 +125,14 @@ public final class DeviceLibraryViewModel {
     public func updateAfterRemovingPodcasts(
         device: DeviceInfo?,
         subscriptions: [PodcastSubscription],
-        episodes: [Episode]
+        episodes: [Episode],
+        downloads: [DownloadedEpisodeRecord] = []
     ) async {
         guard !isRefreshingManagedInventory,
               let device,
               let previousInventory = managedInventory,
               let retainedInventory = previousInventory.retaining(subscriptions: subscriptions, on: device) else {
-            await refresh(device: device, subscriptions: subscriptions, episodes: episodes)
+            await refresh(device: device, subscriptions: subscriptions, episodes: episodes, downloads: downloads)
             return
         }
 
@@ -146,7 +144,7 @@ public final class DeviceLibraryViewModel {
         filesBySubscriptionID = Dictionary(uniqueKeysWithValues: subscriptions.map {
             ($0.id, retainedInventory.files(for: $0))
         })
-        rebuildFileIndex(subscriptions: subscriptions, episodes: episodes)
+        rebuildFileIndex(subscriptions: subscriptions, episodes: episodes, downloads: downloads)
     }
 
     public func reviewOtherAudio(on device: DeviceInfo?) async {
@@ -231,16 +229,17 @@ public final class DeviceLibraryViewModel {
 
         let expectedFileStem = EpisodeFileName.fileStem(for: episode)
         return filesByEpisodeStemBySubscriptionID[subscriptionID]?[expectedFileStem]
-            ?? conservativelyMatchedFilesByEpisodeIDBySubscriptionID[subscriptionID]?[episode.id]
+            ?? managedInventory?.conservativeMatch(for: episode)
     }
 
     public var hasOtherAudio: Bool {
         !otherAudioFiles.isEmpty
     }
 
-    private func rebuildFileIndex(
+    func rebuildFileIndex(
         subscriptions: [PodcastSubscription],
-        episodes: [Episode]
+        episodes: [Episode],
+        downloads: [DownloadedEpisodeRecord]
     ) {
         filesByEpisodeStemBySubscriptionID = filesBySubscriptionID.mapValues { files in
             var filesByStem: [String: URL] = [:]
@@ -250,23 +249,7 @@ public final class DeviceLibraryViewModel {
             return filesByStem
         }
 
-        conservativelyMatchedFilesByEpisodeIDBySubscriptionID = [:]
-        let subscriptionsByID = Dictionary(uniqueKeysWithValues: subscriptions.map { ($0.id, $0) })
-        let episodesBySubscriptionID = Dictionary(grouping: episodes.compactMap { episode -> (UUID, Episode)? in
-            guard let subscriptionID = episode.subscriptionID else { return nil }
-            return (subscriptionID, episode)
-        }, by: \.0).mapValues { $0.map(\.1) }
-
-        for (subscriptionID, subscriptionEpisodes) in episodesBySubscriptionID {
-            guard let subscription = subscriptionsByID[subscriptionID] else { continue }
-            let files = filesBySubscriptionID[subscriptionID] ?? []
-            conservativelyMatchedFilesByEpisodeIDBySubscriptionID[subscriptionID] =
-                EpisodeFileName.uniqueConservativeMatches(
-                    in: files,
-                    to: subscriptionEpisodes,
-                    subscription: subscription
-                )
-        }
+        managedInventory?.indexEpisodes(episodes, subscriptions: subscriptions, downloads: downloads)
     }
 
     public func unmatchedFiles(

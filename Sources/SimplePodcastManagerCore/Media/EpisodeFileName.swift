@@ -82,10 +82,15 @@ public enum EpisodeFileName {
         }
     }
 
+    static func samePublicationDay(_ lhs: Date, _ rhs: Date) -> Bool {
+        dateFormatter.string(from: lhs) == dateFormatter.string(from: rhs)
+    }
+
     public static func isConservativeMatch(
         _ fileURL: URL,
         for episode: Episode,
-        subscription: PodcastSubscription
+        subscription: PodcastSubscription,
+        knownTitles: [String] = []
     ) -> Bool {
         guard isManagedEpisodeFile(fileURL, for: subscription),
               let metadata = parsedMetadata(from: fileURL),
@@ -94,19 +99,23 @@ public enum EpisodeFileName {
             return false
         }
 
-        guard dateFormatter.string(from: filePublicationDate) == dateFormatter.string(from: episodePublicationDate) else {
+        guard samePublicationDay(filePublicationDate, episodePublicationDate) else {
             return false
         }
 
-        return sanitizedComponent(metadata.episodeTitle)
-            .caseInsensitiveCompare(sanitizedComponent(episode.title)) == .orderedSame
+        let fileTitle = sanitizedComponent(metadata.episodeTitle)
+        return ([episode.title] + knownTitles).contains {
+            fileTitle.caseInsensitiveCompare(sanitizedComponent($0)) == .orderedSame
+        }
     }
 
     public static func uniqueConservativeMatches(
         in files: [URL],
         to episodes: [Episode],
-        subscription: PodcastSubscription
+        subscription: PodcastSubscription,
+        downloadsByEpisodeID: [String: DownloadedEpisodeRecord] = [:]
     ) -> [String: URL] {
+        guard !files.isEmpty, !episodes.isEmpty else { return [:] }
         let filesByStem = Dictionary(grouping: files) {
             $0.deletingPathExtension().lastPathComponent
         }
@@ -115,6 +124,7 @@ public enum EpisodeFileName {
             return candidates.count == 1 ? candidates[0] : nil
         })
         let unmatchedFiles = files.filter { !exactFiles.contains($0) }
+        guard !unmatchedFiles.isEmpty else { return [:] }
         let unmatchedEpisodes = episodes.filter {
             filesByStem[fileStem(for: $0)] == nil
         }
@@ -122,8 +132,16 @@ public enum EpisodeFileName {
         var candidatesByEpisodeID: [String: [URL]] = [:]
         var episodeIDsByCandidateFile: [URL: Set<String>] = [:]
         for episode in unmatchedEpisodes {
+            var knownTitles: [String] = []
+            if let record = downloadsByEpisodeID[episode.id],
+               record.subscriptionID == subscription.id,
+               episode.subscriptionID == subscription.id,
+               record.episodeID == episode.id,
+               !episode.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                knownTitles = record.knownTitles
+            }
             let candidates = unmatchedFiles.filter {
-                isConservativeMatch($0, for: episode, subscription: subscription)
+                isConservativeMatch($0, for: episode, subscription: subscription, knownTitles: knownTitles)
             }
             candidatesByEpisodeID[episode.id] = candidates
             for candidate in candidates {

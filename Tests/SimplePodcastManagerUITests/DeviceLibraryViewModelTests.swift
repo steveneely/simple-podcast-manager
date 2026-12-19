@@ -6,6 +6,51 @@ import Testing
 @MainActor
 struct DeviceLibraryViewModelTests {
     @Test
+    func recognizesHistoricalTitleOnlyForUniqueSameDayEpisodeInSamePodcast() async throws {
+        let podcast = PodcastSubscription(title: "Podcast", rssURL: URL(string: "https://example.com/rss")!)
+        let episode = Episode(
+            id: "guid", subscriptionID: podcast.id, podcastTitle: podcast.title, title: "Story Part 1",
+            publicationDate: Date(timeIntervalSince1970: 1_788_000_000),
+            enclosureURL: URL(string: "https://example.com/a.mp3")!, sourceFeedURL: podcast.rssURL
+        )
+        let device = DeviceInfo(
+            name: "Test", rootURL: URL(fileURLWithPath: "/Volumes/TEST", isDirectory: true),
+            podcastDirectoryURL: URL(fileURLWithPath: "/Volumes/TEST/music", isDirectory: true)
+        )
+        let directory = device.podcastDirectoryURL.appendingPathComponent(podcast.title, isDirectory: true)
+        let file = directory.appendingPathComponent("2026.08.29-Story-(Podcast).mp3")
+        let model = DeviceLibraryViewModel(deviceLibrary: StubDeviceLibrary(
+            filesByDirectory: [directory: [file]], directoriesByDirectory: [device.podcastDirectoryURL: [directory]]
+        ))
+        let history = DownloadedEpisodeRecord(
+            subscriptionID: podcast.id, episodeID: episode.id, episodeTitle: "Story",
+            preparationAction: .passthroughMP3, downloadedAt: Date(timeIntervalSince1970: 0)
+        )
+        await model.refresh(device: device, subscriptions: [podcast], episodes: [episode], downloads: [history])
+        #expect(model.file(for: episode) == file)
+        #expect(model.unmatchedFiles(for: podcast, episodes: [episode]).isEmpty)
+
+        var wrongDay = episode
+        wrongDay.publicationDate = Date(timeIntervalSince1970: 0)
+        var otherPodcast = history
+        otherPodcast.subscriptionID = UUID()
+        var second = episode
+        second.id = "other"
+        second.title = "Story Part 2"
+        var secondHistory = history
+        secondHistory.episodeID = second.id
+        for (episodes, downloads) in [([wrongDay], [history]), ([episode], [otherPodcast]),
+                                      ([episode], [secondHistory]), ([episode, second], [history, secondHistory])] {
+            model.rebuildFileIndex(subscriptions: [podcast], episodes: episodes, downloads: downloads)
+            #expect(model.unmatchedFiles(for: podcast, episodes: episodes) == [file])
+        }
+        second.title = "Story"
+        model.rebuildFileIndex(subscriptions: [podcast], episodes: [episode, second], downloads: [history])
+        #expect(model.file(for: episode) == nil)
+        #expect(model.file(for: second) == file)
+    }
+
+    @Test
     func partialDeletionRemovesSuccessfulFilesFromReviewButRetainsFailures() async {
         let root = URL(fileURLWithPath: "/Volumes/TEST")
         let device = DeviceInfo(name: "Test", rootURL: root, podcastDirectoryURL: root.appendingPathComponent("music"))

@@ -4,6 +4,60 @@ import Testing
 
 struct SyncPlannerTests {
     @Test
+    func renamedEpisodeReusesOriginalFileForSyncPlaylistAndSelectedRemoval() throws {
+        let device = makeDevice()
+        let podcast = makeSubscription()
+        var prepared = makePreparedEpisode(
+            id: "guid", title: "Story Part 1: Guns",
+            preparedFileName: "2026.08.29-Story Part 1-Guns-(Example Podcast).mp3"
+        )
+        prepared.episode.publicationDate = Date(timeIntervalSince1970: 1_788_000_000)
+        let history = DownloadedEpisodeRecord(
+            subscriptionID: podcast.id, episodeID: "guid", episodeTitle: "Story",
+            preparationAction: .passthroughMP3, downloadedAt: Date(timeIntervalSince1970: 0)
+        )
+        let directory = device.podcastDirectoryURL.appendingPathComponent(podcast.title, isDirectory: true)
+        let file = directory.appendingPathComponent("2026.08.29-Story-(Example Podcast).mp3")
+        let earlier = directory.appendingPathComponent("2026.08.28-Earlier-(Example Podcast).mp3")
+        let earliest = directory.appendingPathComponent("2026.08.27-Earliest-(Example Podcast).mp3")
+        var inventory = ManagedDeviceLibraryInventory(
+            device: device, subscriptions: [podcast],
+            managedDirectoryURLsBySubscriptionID: [podcast.id: directory],
+            filesBySubscriptionID: [podcast.id: [file, earlier, earliest]]
+        )
+        inventory.indexEpisodes([prepared.episode], subscriptions: [podcast], downloads: [history])
+        let planner = makeTestPlanner(deviceLibrary: StubDeviceLibrary(filesByDirectory: [:]))
+        let retention = try planner.makePlan(
+            device: device, preparedEpisodes: [prepared], subscriptions: [podcast],
+            cleanupPolicy: DeviceCleanupPolicy(maximumEpisodesPerPodcast: 3),
+            managedInventory: inventory, ejectAfterSync: false
+        )
+        #expect(retention.cleanupCandidates.isEmpty)
+        let entry = try #require(PodcastPlaylistEntry(episode: prepared.episode))
+        let playlist = try PodcastPlaylist(name: "Commute", entries: [entry])
+        let plan = try planner.makePlan(
+            device: device, preparedEpisodes: [prepared], subscriptions: [podcast],
+            managedInventory: inventory, podcastPlaylistLibrary: PodcastPlaylistLibrary(playlists: [playlist]),
+            ejectAfterSync: false
+        )
+        #expect(plan.actions.count == 2)
+        #expect(plan.actions.contains(.skip(reason: "Already on device: Story Part 1: Guns")))
+        guard case .writePodcastPlaylist(_, let contents, 1) = plan.actions.last else {
+            Issue.record("Expected a playlist containing the original file")
+            return
+        }
+        #expect(String(decoding: contents, as: UTF8.self).contains(file.lastPathComponent))
+
+        let removal = try planner.makePlan(
+            device: device, preparedEpisodes: [prepared], subscriptions: [podcast],
+            manualDeleteTargets: [file], managedInventory: inventory, ejectAfterSync: false
+        )
+        #expect(removal.actions.count == 2)
+        #expect(removal.actions.contains(.deleteFromDevice(targetURL: file, fileSizeBytes: 1)))
+        #expect(removal.actions.contains(.skip(reason: "Selected for removal from device: Story Part 1: Guns")))
+    }
+
+    @Test
     func plansCleanupForOwnedExistingEpisodesEvenWithoutPreparedDownloads() throws {
         let device = makeDevice()
         let directory = device.podcastDirectoryURL.appendingPathComponent("Example Podcast", isDirectory: true)

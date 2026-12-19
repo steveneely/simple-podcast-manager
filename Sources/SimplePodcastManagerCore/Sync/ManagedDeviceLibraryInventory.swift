@@ -7,6 +7,43 @@ public struct ManagedDeviceLibraryInventory: Equatable, Sendable {
     private let managedDirectoryURLsBySubscriptionID: [UUID: URL]
     private let filesBySubscriptionID: [UUID: [URL]]
 
+    private var matchesBySubscriptionID: [UUID: [String: URL]] = [:]
+
+    // Resolve against the whole podcast once. A playlist or a subset of prepared
+    // episodes alone cannot establish that an old title identifies just one episode.
+    public mutating func indexEpisodes(
+        _ episodes: [Episode],
+        subscriptions: [PodcastSubscription],
+        downloads: [DownloadedEpisodeRecord]
+    ) {
+        matchesBySubscriptionID = [:]
+        let episodesByPodcast = Dictionary(grouping: episodes, by: \.subscriptionID)
+        let downloadsByPodcast = Dictionary(grouping: downloads, by: \.subscriptionID)
+        for subscription in subscriptions {
+            let files = files(for: subscription)
+            guard !files.isEmpty, let current = episodesByPodcast[subscription.id] else { continue }
+            var history: [String: DownloadedEpisodeRecord] = [:]
+            for record in downloadsByPodcast[subscription.id] ?? [] {
+                history[record.episodeID] = record
+            }
+            matchesBySubscriptionID[subscription.id] = EpisodeFileName.uniqueConservativeMatches(
+                in: files,
+                to: current,
+                subscription: subscription,
+                downloadsByEpisodeID: history
+            )
+        }
+    }
+
+    public func conservativeMatch(for episode: Episode) -> URL? {
+        guard let subscriptionID = episode.subscriptionID,
+              let file = matchesBySubscriptionID[subscriptionID]?[episode.id],
+              let date = episode.publicationDate,
+              let fileDate = EpisodeFileName.publicationDate(from: file),
+              EpisodeFileName.samePublicationDay(date, fileDate) else { return nil }
+        return file
+    }
+
     public init(
         device: DeviceInfo,
         subscriptions: [PodcastSubscription],

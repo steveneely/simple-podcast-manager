@@ -75,11 +75,18 @@ public struct SyncPlanner: Sendable {
                 $0.deletingLastPathComponent().standardizedFileURL == managedDirectory.standardizedFileURL
                     && EpisodeFileName.isManagedEpisodeFile($0, for: subscription)
             }
-            let conservativeExistingFilesByEpisodeID = EpisodeFileName.uniqueConservativeMatches(
+            var conservativeExistingFilesByEpisodeID = EpisodeFileName.uniqueConservativeMatches(
                 in: existingFiles,
                 to: preparedEpisodes.map(\.episode),
                 subscription: subscription
             )
+
+            for prepared in preparedEpisodes {
+                if let match = deviceInventory.conservativeMatch(for: prepared.episode),
+                   existingFiles.contains(match) {
+                    conservativeExistingFilesByEpisodeID[prepared.episode.id] = match
+                }
+            }
 
             var cleanupCandidateSizesByURL: [URL: Int64] = [:]
             if let maximumEpisodesPerPodcast {
@@ -90,12 +97,14 @@ public struct SyncPlanner: Sendable {
                 let protectedFilesByURL = protectedDeviceFilesByURL(
                     existingFiles: existingFiles,
                     protectedEntries: protectedEntries,
+                    inventory: deviceInventory,
                     subscription: subscription
                 )
                 let protectedEpisodeIDs = Set(protectedEntries.map(\.entry.id))
                 let cleanupReview = try makeCleanupReview(
                     existingFiles: existingFiles,
                     preparedEpisodes: preparedEpisodes,
+                    matchedFiles: conservativeExistingFilesByEpisodeID,
                     managedDirectory: managedDirectory,
                     subscription: subscription,
                     manualDeleteTargets: explicitDeleteTargets,
@@ -228,6 +237,7 @@ public struct SyncPlanner: Sendable {
     private func makeCleanupReview(
         existingFiles: [URL],
         preparedEpisodes: [PreparedEpisode],
+        matchedFiles: [String: URL],
         managedDirectory: URL,
         subscription: PodcastSubscription,
         manualDeleteTargets: Set<URL>,
@@ -258,6 +268,10 @@ public struct SyncPlanner: Sendable {
         for preparedEpisode in preparedEpisodes {
             if let episodeID = PodcastPlaylistEpisodeID(episode: preparedEpisode.episode),
                protectedEpisodeIDs.contains(episodeID) {
+                continue
+            }
+            if let existing = matchedFiles[preparedEpisode.episode.id],
+               !replacementTargets.contains(existing.standardizedFileURL) {
                 continue
             }
             let destinationURL = managedDirectory.appendingPathComponent(
@@ -359,6 +373,7 @@ public struct SyncPlanner: Sendable {
     private func protectedDeviceFilesByURL(
         existingFiles: [URL],
         protectedEntries: [ProtectedPlaylistEntry],
+        inventory: ManagedDeviceLibraryInventory,
         subscription: PodcastSubscription
     ) -> [URL: ProtectedPlaylistEntry] {
         let protectedEpisodes = protectedEntries.map(\.entry.episode)
@@ -377,7 +392,7 @@ public struct SyncPlanner: Sendable {
                 EpisodeFileName.fileStem(for: episode) == $0.deletingPathExtension().lastPathComponent
             }) {
                 matchedURL = exactMatch
-            } else if let conservativeMatch = conservativeMatches[episode.id] {
+            } else if let conservativeMatch = inventory.conservativeMatch(for: episode) ?? conservativeMatches[episode.id] {
                 matchedURL = conservativeMatch
             } else {
                 matchedURL = nil
@@ -466,15 +481,7 @@ public struct SyncPlanner: Sendable {
                     return plannedCopyURL
                 }
                 guard let subscription = subscriptionsByID[entry.id.subscriptionID] else { return nil }
-                let existingFiles = deviceInventory.files(for: subscription)
-                let exactMatch = existingFiles.first {
-                    EpisodeFileName.fileStem(for: entry.episode) == $0.deletingPathExtension().lastPathComponent
-                }
-                let matchedURL = exactMatch ?? EpisodeFileName.uniqueConservativeMatches(
-                    in: existingFiles,
-                    to: [entry.episode],
-                    subscription: subscription
-                )[entry.episode.id]
+                let matchedURL = playlistFile(for: entry.episode, subscription: subscription, inventory: deviceInventory)
                 guard let matchedURL,
                       !plannedDeletionURLs.contains(matchedURL.standardizedFileURL) else { return nil }
                 return matchedURL
@@ -562,6 +569,23 @@ public struct SyncPlanner: Sendable {
         return (playlistActions, unchangedFileNames)
     }
 
+    private func playlistFile(
+        for episode: Episode,
+        subscription: PodcastSubscription,
+        inventory: ManagedDeviceLibraryInventory
+    ) -> URL? {
+        let files = inventory.files(for: subscription)
+        let stem = EpisodeFileName.fileStem(for: episode)
+        if let exact = files.first(where: { $0.deletingPathExtension().lastPathComponent == stem }) {
+            return exact
+        }
+        return inventory.conservativeMatch(for: episode) ?? EpisodeFileName.uniqueConservativeMatches(
+            in: files,
+            to: [episode],
+            subscription: subscription
+        )[episode.id]
+    }
+
     private func automaticPlaylistFileURLs(
         playlist: PodcastPlaylist,
         excluding explicitFileURLs: Set<URL>,
@@ -586,15 +610,7 @@ public struct SyncPlanner: Sendable {
                 if let plannedCopyURL = plannedCopyURLsByEpisodeID[entry.id] {
                     fileURL = plannedCopyURL
                 } else if let subscription = subscriptionsByID[entry.id.subscriptionID] {
-                    let existingFiles = deviceInventory.files(for: subscription)
-                    fileURL = existingFiles.first {
-                        EpisodeFileName.fileStem(for: entry.episode)
-                            == $0.deletingPathExtension().lastPathComponent
-                    } ?? EpisodeFileName.uniqueConservativeMatches(
-                        in: existingFiles,
-                        to: [entry.episode],
-                        subscription: subscription
-                    )[entry.episode.id]
+                    fileURL = playlistFile(for: entry.episode, subscription: subscription, inventory: deviceInventory)
                 } else {
                     fileURL = nil
                 }

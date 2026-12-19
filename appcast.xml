@@ -5,10 +5,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Simple Podcast Manager</title>
         <sparkle:bundleIdentifier>com.steveneely.simple-podcast-manager</sparkle:bundleIdentifier>
         <item>
-            <title>1.26.2</title>
-            <pubDate>Sat, 19 Dec 2026 12:07:12 -0700</pubDate>
-            <sparkle:version>121</sparkle:version>
-            <sparkle:shortVersionString>1.26.2</sparkle:shortVersionString>
+            <title>1.26.3</title>
+            <pubDate>Sat, 19 Dec 2026 12:14:02 -0700</pubDate>
+            <sparkle:version>122</sparkle:version>
+            <sparkle:shortVersionString>1.26.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description><![CDATA[<!doctype html>
@@ -84,6 +84,14 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <body>
     <main>
         <h1>What’s new</h1>
+        <section class="release" data-sparkle-version="122" data-release-tag="v1.26.3">
+            <h2>v1.26.3</h2>
+            <ul>
+                <li>Fixed an issue that prevented the updater from starting in v1.26.2.</li>
+                <li>If you installed v1.26.2, download the v1.26.3 DMG from GitHub, quit Simple Podcast Manager, and replace the app in Applications. Future updates can be installed from the app again.</li>
+            </ul>
+        </section>
+
         <section class="release" data-sparkle-version="121" data-release-tag="v1.26.2">
             <h2>v1.26.2</h2>
             <ul>
@@ -831,10 +839,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 </body>
 </html>
 ]]></description>
-            <enclosure url="https://github.com/steveneely/simple-podcast-manager/releases/download/v1.26.2/SimplePodcastManager-v1.26.2.dmg" length="8458734" type="application/octet-stream" sparkle:edSignature="MCxyDMa2WAvosyozrCvmw25PFfonJNiqjv4NpwU8/XSQDsRdHX+mMqEGKsmpLS1XwifhYr8OBWLpdCLqTBMpCg=="></enclosure>
+            <enclosure url="https://github.com/steveneely/simple-podcast-manager/releases/download/v1.26.3/SimplePodcastManager-v1.26.3.dmg" length="8464069" type="application/octet-stream" sparkle:edSignature="qdMkBSDO8Vzc3jGfTIWB8QWUUiovM891Ai7pg9Dl/JnotWJjyV2fBCuRtTa4GcNDajCki7C6Ak8d+8sIT96uCg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: KB+ZS4lbBw0Dl+7c1zzXKgwDHqEVFfXwEmrIX2VOkcOVRz0lkyHbkNd/yvZY6JtxNPQqTNjrC1Ad5Y2CWA6ODg==
-length: 45121
+edSignature: R7zqdSyHFQMipwGQa+6WxfsR8M90M42CVmXCsymLPZ+N5gMs1MfeS57BRpFtqIkD7QacKdt2CwP68hucm0mIAw==
+length: 45593
 -->

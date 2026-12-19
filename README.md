@@ -8,7 +8,7 @@ Plug in your player, click Sync, and you're done.
 
 Download the latest DMG from [GitHub Releases](https://github.com/steveneely/simple-podcast-manager/releases/latest), open it, and drag `Simple Podcast Manager.app` to Applications.
 
-The app is not yet Developer ID signed or notarized. If macOS blocks it the first time you open it, allow it in System Settings > Privacy & Security.
+Starting with v1.26.4, Simple Podcast Manager is signed with a Developer ID certificate and notarized by Apple.
 
 After the first install, enable automatic updates in Settings or use `Simple Podcast Manager > Check for Updates…` to check immediately.
 

@@ -1,4 +1,3 @@
-# Simple Podcast Manager v1.26.3
+# Simple Podcast Manager v1.26.4
 
-- Fixed an issue that prevented the updater from starting in v1.26.2.
-- If you installed v1.26.2, download the v1.26.3 DMG from GitHub, quit Simple Podcast Manager, and replace the app in Applications. Future updates can be installed from the app again.
+- Simple Podcast Manager is now signed with a Developer ID certificate and notarized by Apple. You can open the app after installation without changing your Mac’s security settings.

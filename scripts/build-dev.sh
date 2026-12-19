@@ -25,7 +25,7 @@ cp Packaging/Info.plist "${contents_dir}/Info.plist"
 /usr/bin/plutil -insert SUEnableAutomaticChecks -bool false "${contents_dir}/Info.plist"
 /usr/bin/plutil -remove SUFeedURL "${contents_dir}/Info.plist"
 /usr/bin/plutil -remove SUPublicEDKey "${contents_dir}/Info.plist"
-cp THIRD_PARTY_NOTICES.md "${contents_dir}/Resources/THIRD_PARTY_NOTICES.md"
+"$script_dir/package-notices.sh" copy "${contents_dir}/Resources"
 if [[ -f Packaging/AppIcon.icns ]]; then
     cp Packaging/AppIcon.icns "${contents_dir}/Resources/AppIcon.icns"
 fi

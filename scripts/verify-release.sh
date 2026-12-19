@@ -191,6 +191,8 @@ then
   exit 1
 fi
 
+"$script_dir/package-notices.sh" verify "$app_path/Contents/Resources"
+
 codesign --verify --deep --strict "$app_path"
 
 echo "Release verification passed for ${release_tag} build ${bundle_version}."

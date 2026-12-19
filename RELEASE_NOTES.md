@@ -1,3 +1,4 @@
-# Simple Podcast Manager v1.26.1
+# Simple Podcast Manager v1.26.2
 
-- Fixed an issue where a publisher renaming an episode could make it appear missing from your MP3 player. You can now remove the original copy from the renamed episode’s row without downloading it again.
+- The app now verifies the signature on the list of available updates as well as the downloaded installer.
+- Large podcasts with many episodes can refresh faster.

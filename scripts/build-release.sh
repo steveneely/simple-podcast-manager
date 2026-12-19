@@ -5,7 +5,6 @@ script_dir=${0:A:h}
 repo_root=${script_dir:h}
 
 app_name="Simple Podcast Manager"
-bundle_id="com.steveneely.simple-podcast-manager"
 dist_dir="${repo_root}/dist"
 build_dir="${dist_dir}/build"
 app_path="${build_dir}/${app_name}.app"
@@ -24,6 +23,9 @@ sparkle_framework="${repo_root}/.build/artifacts/sparkle/Sparkle/Sparkle.xcframe
 sparkle_generate_appcast="${repo_root}/.build/artifacts/sparkle/Sparkle/bin/generate_appcast"
 sparkle_changelog_generator="${repo_root}/scripts/generate-sparkle-changelog.py"
 updates_dir="${dist_dir}/updates"
+
+# Validate signing and notarization access before replacing previous artifacts.
+"$script_dir/release-signing.sh" preflight
 
 rm -rf "$build_dir" "$dmg_path"
 mkdir -p "$macos_dir" "$resources_dir" "$frameworks_dir" "$dmg_root" "$dist_dir" "$background_dir" "$updates_dir"
@@ -52,13 +54,7 @@ if [[ -f "${repo_root}/Packaging/AppIcon.icns" ]]; then
   cp "${repo_root}/Packaging/AppIcon.icns" "${resources_dir}/AppIcon.icns"
 fi
 
-if [[ -n "${DEVELOPER_ID_APPLICATION:-}" ]]; then
-  codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "${frameworks_dir}/Sparkle.framework"
-  codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$app_path"
-else
-  codesign --force --sign - "${frameworks_dir}/Sparkle.framework"
-  codesign --force --sign - "$app_path"
-fi
+"$script_dir/release-signing.sh" sign-app "$app_path"
 
 cp -R "$app_path" "$dmg_root/"
 ln -s /Applications "${dmg_root}/Applications"
@@ -184,14 +180,8 @@ hdiutil detach "$mount_dir" -quiet
 trap - EXIT
 hdiutil convert "$rw_dmg_path" -format UDZO -o "$dmg_path" -ov
 
-if [[ -n "${DEVELOPER_ID_APPLICATION:-}" ]]; then
-  codesign --force --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$dmg_path"
-fi
-
-if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-  xcrun notarytool submit "$dmg_path" --keychain-profile "$NOTARY_PROFILE" --wait
-  xcrun stapler staple "$dmg_path"
-fi
+# Sparkle must sign the final bytes, including the stapled ticket.
+"$script_dir/release-signing.sh" notarize "$dmg_path"
 
 if [[ "${SKIP_SPARKLE_APPCAST:-0}" != "1" ]]; then
   if [[ ! -x "$sparkle_generate_appcast" ]]; then

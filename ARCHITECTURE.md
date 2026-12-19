@@ -357,6 +357,8 @@ Installed app builds use Sparkle 2 for in-app updates.
 Update design:
 
 - the DMG remains the first-install path
+- [Release signing](docs/RELEASE_SIGNING.md) requires a Developer ID Application identity and a Keychain notarization profile. The release builder signs Sparkle's helpers, the framework, the app, and the DMG in that order. Apple must accept the DMG and its ticket must be stapled before Sparkle signs the final bytes.
+- Release verification validates the ticket and Developer ID signatures, checks Gatekeeper on the DMG and its app, and compares the read-only mounted app with the build. Development builds keep their separate ad hoc signing path.
 - installed `.app` bundles expose `Simple Podcast Manager > Check for Updates…`
 - Settings reads and writes Sparkle's own automatic-check preference rather than maintaining a parallel app setting
 - when automatic checks are enabled, the installed app checks once per launch and shows Sparkle's update window only when a newer version is available

@@ -92,6 +92,13 @@ if [[ ! -f "$update_notes_path" ]]; then
   exit 1
 fi
 
+if ! cmp -s "$dmg_path" "$update_dmg_path"; then
+  echo "The Sparkle DMG differs from the notarized installer." >&2
+  exit 1
+fi
+
+"$script_dir/release-signing.sh" verify "$app_path" "$update_dmg_path"
+
 if ! otool -l "${app_path}/Contents/MacOS/${app_name}" | grep -q "@executable_path/../Frameworks"; then
   echo "App executable is missing @executable_path/../Frameworks rpath for bundled frameworks." >&2
   exit 1
@@ -193,7 +200,5 @@ then
 fi
 
 "$script_dir/package-notices.sh" verify "$app_path/Contents/Resources"
-
-codesign --verify --deep --strict "$app_path"
 
 echo "Release verification passed for ${release_tag} build ${bundle_version}."

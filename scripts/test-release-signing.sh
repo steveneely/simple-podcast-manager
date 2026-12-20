@@ -11,6 +11,15 @@ dmg="$tmp/Installer.dmg"
 version="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
 mkdir -p "$tmp/bin" "$version/Updater.app" "$version/XPCServices/"{Downloader,Installer}.xpc
 touch "$version/Autoupdate" "$dmg"
+ln -s B "${version:h}/Current"
+ln -s Versions/Current/Updater.app "${version:h:h}/Updater.app"
+cp -R "$APP" "$tmp/Matching.app"
+cp -R "$APP" "$tmp/Relinked.app"
+current="$tmp/Relinked.app/Contents/Frameworks/Sparkle.framework/Versions/Current"
+unlink "$current"
+ln -s ./B "$current"
+cp -R "$APP" "$tmp/Modified.app"
+print 'changed' > "$tmp/Modified.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate"
 cp -R "$APP" "$tmp/Other.app"
 touch "$tmp/Other.app/Contents/unexpected"
 mkdir -p "$tmp/scripts" "$tmp/dist/build"
@@ -97,9 +106,16 @@ done
 REJECT='notarytool submit' expect_failure notarize "$dmg"
 REJECT='stapler staple' expect_failure notarize "$dmg"
 "$signing" notarize "$dmg"
-"$signing" verify "$APP" "$dmg"
-MOUNTED_APP="$tmp/Other.app" expect_failure verify "$APP" "$dmg"
-grep -q 'packaged app differs' "$tmp/output"
+MOUNTED_APP="$tmp/Matching.app" "$signing" verify "$APP" "$dmg" 2> "$tmp/verify-errors"
+if [[ -s "$tmp/verify-errors" ]]; then
+  /bin/cat "$tmp/verify-errors" >&2
+  exit 1
+fi
+# B and ./B resolve to the same directory, but the stored link must match exactly.
+for fixture in Relinked Modified Other; do
+  MOUNTED_APP="$tmp/$fixture.app" expect_failure verify "$APP" "$dmg"
+  grep -q 'packaged app differs' "$tmp/output"
+done
 for failure in 'stapler validate' 'spctl --assess --type open' 'codesign --verify' 'spctl --assess --type execute'; do
   REJECT="$failure" expect_failure verify "$APP" "$dmg"
 done

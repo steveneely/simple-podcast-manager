@@ -98,7 +98,8 @@ case "${1:-}" in
     trap 'hdiutil detach "$mount_dir" -quiet && rmdir "$mount_dir"' EXIT
     mounted_app="$mount_dir/${2:t}"
     process_app verify "$mounted_app"
-    diff -qr "$2" "$mounted_app" || fail "The packaged app differs from the verified build."
+    # Compare Sparkle's links themselves without revisiting Versions/B through each alias.
+    diff -qr --no-dereference "$2" "$mounted_app" || fail "The packaged app differs from the verified build."
     spctl --assess --type execute --verbose=2 "$mounted_app"
     ;;
   *) fail "Expected preflight, sign-app, notarize or verify." ;;

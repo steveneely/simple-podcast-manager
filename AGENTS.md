@@ -131,7 +131,11 @@ Write `RELEASE_NOTES.md` before building, then run `./scripts/generate-sparkle-c
 - never publish generic notes such as only `Build 32.`
 - keep the complete git history available when generating the changelog; generation fails when the earliest retained release-note build is missing
 
-### Credentials
+### Release Signing and Credentials
+
+Follow the [release signing guide](docs/RELEASE_SIGNING.md) for setup and troubleshooting. Set `DEVELOPER_ID_APPLICATION` to the full Developer ID Application identity and `NOTARY_PROFILE` to the name of a valid notarization Keychain profile for the same team.
+
+Stop before publishing if any signing, notarization, or verification step fails. Never ship an unsigned or ad hoc signed release. Keep ad hoc signing for isolated development builds with `./scripts/build-dev.sh`.
 
 - `SUPublicEDKey` is public and may be committed
 - never commit Sparkle private keys, Developer ID credentials, notarization profiles, or appcast signing secrets
@@ -141,14 +145,14 @@ Write `RELEASE_NOTES.md` before building, then run `./scripts/generate-sparkle-c
 Complete every step before calling a release finished:
 
 1. Update the version identifiers and `RELEASE_NOTES.md`, then run `./scripts/generate-sparkle-changelog.py` to refresh `SPARKLE_CHANGELOG.html`.
-2. Run `./scripts/swift-test.sh`.
-3. Build the DMG and Sparkle appcast with `./scripts/build-release.sh`.
-4. Run `./scripts/verify-release.sh`.
+2. Run `./scripts/swift-test.sh`, `./scripts/test-release-signing.sh`, and `./scripts/test-verify-update.sh`. Run `./scripts/release-signing.sh preflight` to confirm signing and notarization access before building.
+3. Run `./scripts/build-release.sh`. The builder must sign the Sparkle helpers, framework, app, and DMG with Developer ID. Require Apple's `Accepted` result and a stapled, validated ticket before Sparkle signs the final DMG and appcast.
+4. Run `./scripts/verify-release.sh`. Confirm Gatekeeper accepts both the versioned DMG and the app mounted from it. Verify Sparkle startup and both update signatures without launching the release app.
 5. Commit and push the exact source and release metadata used for the build. Rebuild if any tracked release input changes afterward.
 6. Create the GitHub release from that commit and upload `dist/updates/SimplePodcastManager-<SPMReleaseTag>.dmg`. The asset name must exactly match the appcast enclosure URL; the generic `dist/SimplePodcastManager.dmg` is not sufficient.
-7. Keep only the current release in the appcast, publish it as `gh-pages:appcast.xml`, and preserve other `gh-pages` files.
-8. Verify the live appcast advertises the new Sparkle version and exact release asset URL.
-9. Make a HEAD request, or an equivalent check, and confirm the live enclosure URL resolves successfully.
+7. Download the public GitHub asset and compare it byte for byte with the verified local versioned DMG. Stop if they differ.
+8. Publish the signed, single-release appcast unchanged as `gh-pages:appcast.xml`. Preserve other `gh-pages` files.
+9. Verify the live appcast matches the signed XML byte for byte and advertises the new Sparkle version and exact release asset URL. Confirm the live enclosure URL resolves successfully with a HEAD request or equivalent check.
 
 ### Website Publishing
 

@@ -1,3 +1,3 @@
-# Simple Podcast Manager v1.26.4
+# Simple Podcast Manager v1.26.5
 
-- Simple Podcast Manager is now signed with a Developer ID certificate and notarized by Apple. You can open the app after installation without changing your Mac’s security settings.
+- Podcast artwork now updates when a publisher changes the cover image. If the new image fails to load, the last successfully loaded cover stays visible, even after restarting the app.

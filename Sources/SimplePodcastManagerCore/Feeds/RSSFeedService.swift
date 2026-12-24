@@ -72,11 +72,15 @@ public struct RSSFeedService: FeedService {
         let cachedFeed = try? cacheStore.loadCachedFeed(for: subscription)
         do {
             var request = URLRequest(url: subscription.rssURL)
-            if let etag = cachedFeed?.etag {
-                request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-            }
-            if let lastModified = cachedFeed?.lastModified {
-                request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
+            if let cachedFeed, cachedFeed.needsArtworkRefresh {
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+            } else {
+                if let etag = cachedFeed?.etag {
+                    request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+                }
+                if let lastModified = cachedFeed?.lastModified {
+                    request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
+                }
             }
 
             let (data, response) = try await session.data(for: request)
@@ -85,7 +89,7 @@ public struct RSSFeedService: FeedService {
             }
 
             if httpResponse.statusCode == 304, let cachedFeed {
-                return result(from: cachedFeed)
+                return result(from: cachedFeed, subscription: subscription)
             }
 
             guard (200..<300).contains(httpResponse.statusCode) else {
@@ -100,7 +104,7 @@ public struct RSSFeedService: FeedService {
             let summary = FeedSummary(
                 subscriptionID: subscription.id,
                 title: parsedFeed.title,
-                artworkURL: subscription.artworkURL ?? parsedFeed.artworkURL,
+                artworkURL: parsedFeed.artworkURL ?? subscription.artworkURL ?? cachedFeed?.summary.artworkURL,
                 description: parsedFeed.description
             )
             let failures = parsedFeed.itemCount > 0 && parsedFeed.episodes.isEmpty
@@ -132,7 +136,7 @@ public struct RSSFeedService: FeedService {
             )
         } catch {
             if let cachedFeed {
-                var result = result(from: cachedFeed)
+                var result = result(from: cachedFeed, subscription: subscription)
                 result.failures = [
                     FeedFetchFailure(
                         subscriptionID: subscription.id,
@@ -155,10 +159,12 @@ public struct RSSFeedService: FeedService {
         }
     }
 
-    private func result(from cachedFeed: CachedFeed) -> FeedFetchResult {
-        FeedFetchResult(
+    private func result(from cachedFeed: CachedFeed, subscription: PodcastSubscription) -> FeedFetchResult {
+        var summary = cachedFeed.summary
+        summary.artworkURL = summary.artworkURL ?? subscription.artworkURL
+        return FeedFetchResult(
             allEpisodes: cachedFeed.episodes.map(PublicationDateNormalizer.normalize),
-            feedSummaries: [cachedFeed.summary]
+            feedSummaries: [summary]
         )
     }
 

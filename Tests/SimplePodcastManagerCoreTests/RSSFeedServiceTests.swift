@@ -4,6 +4,72 @@ import Testing
 
 struct RSSFeedServiceTests {
     @Test
+    func refreshReplacesStaleArtworkAndRetainsItWhenOmittedOrInvalid() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FeedURLProtocolStub.self]
+        let feedURL = URL(string: "https://example.com/changing-artwork.xml")!
+        let latest = URL(string: "https://example.com/new-cover.jpg")!
+        var podcast = PodcastSubscription(
+            title: "Podcast", rssURL: feedURL, artworkURL: URL(string: "https://example.com/old-cover.jpg")
+        )
+        let cache = InMemoryFeedCacheStore()
+        let service = RSSFeedService(session: URLSession(configuration: configuration), cacheStore: cache)
+        for image in [
+            #"<itunes:image href="https://example.com/new-cover.jpg"/>"#,
+            "",
+            #"<itunes:image href="relative.jpg"/>"#,
+            #"<itunes:image href="file:///bad.jpg"/>"#
+        ] {
+            FeedURLProtocolStub.stub(feedURL: feedURL, responseBody: """
+            <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+              <channel><title>Podcast</title>\(image)</channel>
+            </rss>
+            """)
+            let result = try await service.fetchLatestEpisodes(for: [podcast])
+            #expect(result.failures.isEmpty)
+            #expect(result.feedSummaries.first?.artworkURL == latest)
+            #expect(cache.cachedFeeds[podcast.id]?.summary.artworkURL == latest)
+            podcast.artworkURL = latest
+        }
+    }
+
+    @Test
+    func rechecksLegacyArtworkOnceThenResumesConditionalRefresh() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FeedURLProtocolStub.self]
+        let url = URL(string: "https://example.com/legacy-artwork.xml")!
+        let podcast = PodcastSubscription(
+            title: "Podcast", rssURL: url, artworkURL: URL(string: "https://example.com/old.jpg")
+        )
+        let cached = CachedFeed(
+            subscriptionID: podcast.id, rssURL: url, fetchedAt: Date(timeIntervalSince1970: 0),
+            etag: "old", lastModified: "Wed, 24 Apr 2024 12:00:00 GMT",
+            summary: FeedSummary(subscriptionID: podcast.id, title: podcast.title, artworkURL: podcast.artworkURL),
+            episodes: []
+        )
+        let json = try JSONEncoder().encode(cached)
+        var legacy = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
+        legacy.removeValue(forKey: "prefersRSSArtwork")
+        let oldFeed = try JSONDecoder().decode(CachedFeed.self, from: JSONSerialization.data(withJSONObject: legacy))
+        let cache = InMemoryFeedCacheStore(cachedFeeds: [podcast.id: oldFeed])
+        let service = RSSFeedService(session: URLSession(configuration: configuration), cacheStore: cache)
+        FeedURLProtocolStub.stub(feedURL: url, statusCode: 200, headers: ["ETag": "updated"], responseBody: """
+        <rss version="2.0"><channel><title>Podcast</title>
+          <image><url>https://example.com/new.jpg</url></image>
+        </channel></rss>
+        """)
+        let refreshed = try await service.fetchLatestEpisodes(for: [podcast])
+        #expect(FeedURLProtocolStub.lastHeader("If-None-Match", for: url) == "")
+        #expect(FeedURLProtocolStub.lastHeader("If-Modified-Since", for: url) == "")
+        #expect(refreshed.feedSummaries.first?.artworkURL == URL(string: "https://example.com/new.jpg"))
+
+        FeedURLProtocolStub.stub(feedURL: url, statusCode: 304, responseBody: "")
+        let reused = try await service.fetchLatestEpisodes(for: [podcast])
+        #expect(FeedURLProtocolStub.lastHeader("If-None-Match", for: url) == "updated")
+        #expect(reused.feedSummaries == refreshed.feedSummaries)
+    }
+
+    @Test
     func resolvesNewSubscriptionMetadataAndEpisodesInOneRequest() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FeedURLProtocolStub.self]

@@ -558,6 +558,7 @@ public struct MainView: View {
                 let episodes = allEpisodes(for: selectedSubscription)
                 HStack(alignment: .top, spacing: 12) {
                     PodcastArtworkView(
+                        podcast: selectedSubscription,
                         artworkURL: artworkURL(for: selectedSubscription),
                         allowsInsecureHTTP: allowsInsecureArtwork(for: selectedSubscription),
                         size: 72,
@@ -1945,7 +1946,7 @@ public struct MainView: View {
     }
 
     private func artworkURL(for subscription: PodcastSubscription) -> URL? {
-        subscription.artworkURL ?? podcastPreviewViewModel.artworkURL(for: subscription.id)
+        podcastPreviewViewModel.artworkURL(for: subscription.id) ?? subscription.artworkURL
     }
 
     private var enabledSubscriptionCount: Int {

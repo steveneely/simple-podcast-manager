@@ -144,6 +144,8 @@ Every successful sync finishes by removing verified AppleDouble sidecars matchin
 
 ## Podcast Download Security
 
+On refresh, a valid channel artwork URL from RSS supersedes the saved URL. Missing or invalid artwork leaves the previous URL in place. The library stores one successfully decoded thumbnail per podcast alongside its feed cache, scoped to the subscription ID and RSS URL. A failed fetch or invalid replacement leaves that thumbnail available across launches. Removing the podcast clears its thumbnail. Search results use only the shared in-memory thumbnail cache and HTTP caching.
+
 Episode audio and artwork use HTTPS whenever possible. When a feed publishes an HTTP URL, the app first tries the equivalent HTTPS URL. HTTPS URLs that redirect to HTTP are also treated as insecure.
 
 If the secure attempt fails, the UI asks before downloading over HTTP. A one-time approval covers that episode's audio and artwork and allows its podcast artwork to load for the current app session. The user may instead save an app-wide preference in Settings. The main app keeps App Transport Security enabled; approved HTTP fallbacks use the system `curl` executable with only HTTP and HTTPS protocols permitted. RSS feeds, Sparkle updates, and unapproved downloads remain protected by ATS.
@@ -189,6 +191,8 @@ Each cache file stores:
 Startup loads cached parsed feeds immediately so the episode list can appear before network refresh finishes. A background refresh still runs after startup.
 
 Enabled feeds refresh with a small concurrency limit. This avoids serial network waits when several subscriptions are configured without opening an unbounded number of connections.
+
+Older cached summaries that could have pinned a stale artwork URL skip HTTP validators until the first successful full refresh. Later refreshes resume conditional requests.
 
 Refresh behavior:
 

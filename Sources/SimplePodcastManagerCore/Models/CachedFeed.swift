@@ -9,6 +9,13 @@ public struct CachedFeed: Codable, Equatable, Sendable {
     public var summary: FeedSummary
     public var episodes: [Episode]
 
+    // Older summaries could retain a stale saved URL even after parsing newer RSS.
+    private var prefersRSSArtwork: Bool? = true
+
+    var needsArtworkRefresh: Bool {
+        prefersRSSArtwork != true && summary.artworkURL != nil
+    }
+
     public init(
         subscriptionID: UUID,
         rssURL: URL,

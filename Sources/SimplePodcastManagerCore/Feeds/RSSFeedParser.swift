@@ -64,14 +64,13 @@ private extension RSSFeedParser {
     }
 
     static func channelArtworkURL(from channel: RSSFeedChannel?) -> URL? {
-        if let href = channel?.iTunes?.image?.attributes?.href {
-            return URL(string: href)
+        for value in [channel?.iTunes?.image?.attributes?.href, channel?.image?.url] {
+            guard let value,
+                  let url = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+                  let host = url.host, !host.isEmpty else { continue }
+            return url
         }
-
-        if let imageURL = channel?.image?.url {
-            return URL(string: imageURL)
-        }
-
         return nil
     }
 

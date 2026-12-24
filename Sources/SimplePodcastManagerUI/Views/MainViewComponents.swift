@@ -439,6 +439,7 @@ struct PodcastSidebarView: View {
                         } label: {
                             HStack(alignment: .center, spacing: 10) {
                                 PodcastArtworkView(
+                                    podcast: subscription,
                                     artworkURL: artworkURL(subscription),
                                     allowsInsecureHTTP: allowsInsecureArtwork(subscription),
                                     size: 42,

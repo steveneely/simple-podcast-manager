@@ -3,6 +3,7 @@ import SimplePodcastManagerCore
 import SwiftUI
 
 struct PodcastArtworkView: View {
+    let podcast: PodcastSubscription?
     let artworkURL: URL?
     let allowsInsecureHTTP: Bool
     let size: CGFloat
@@ -10,11 +11,13 @@ struct PodcastArtworkView: View {
     @StateObject private var loader = ArtworkLoader()
 
     init(
+        podcast: PodcastSubscription? = nil,
         artworkURL: URL?,
         allowsInsecureHTTP: Bool,
         size: CGFloat,
         cornerRadius: CGFloat = 10
     ) {
+        self.podcast = podcast
         self.artworkURL = artworkURL
         self.allowsInsecureHTTP = allowsInsecureHTTP
         self.size = size
@@ -22,8 +25,9 @@ struct PodcastArtworkView: View {
     }
 
     var body: some View {
+        let request = ArtworkLoadRequest(podcast: podcast, url: artworkURL, allowsInsecureHTTP: allowsInsecureHTTP)
         Group {
-            if let image = loader.image {
+            if let image = loader.image(for: request) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
@@ -37,8 +41,8 @@ struct PodcastArtworkView: View {
             RoundedRectangle(cornerRadius: cornerRadius)
                 .stroke(Color(NSColor.separatorColor), lineWidth: 1)
         )
-        .task(id: ArtworkLoadRequest(url: artworkURL, allowsInsecureHTTP: allowsInsecureHTTP)) {
-            await loader.load(from: artworkURL, allowsInsecureHTTP: allowsInsecureHTTP)
+        .task(id: request) {
+            await loader.load(request)
         }
     }
 
@@ -59,43 +63,44 @@ struct PodcastArtworkView: View {
     }
 }
 
-@MainActor
-private final class ArtworkLoader: ObservableObject {
-    @Published var image: NSImage?
+struct ArtworkLoadRequest: Equatable {
+    let podcast: PodcastSubscription?
+    let url: URL?
+    let allowsInsecureHTTP: Bool
 
-    private static let memoryCache = NSCache<NSURL, NSImage>()
-    private let dataLoader = HTTPSFirstDataLoader(session: CachedHTTPSession.shared)
-
-    func load(from url: URL?, allowsInsecureHTTP: Bool) async {
-        guard let url else {
-            image = nil
-            return
-        }
-
-        if let cachedImage = Self.memoryCache.object(forKey: url as NSURL) {
-            image = cachedImage
-            return
-        }
-
-        do {
-            let data = try await dataLoader.data(
-                from: url,
-                allowsInsecureHTTP: allowsInsecureHTTP
-            )
-            guard let fetchedImage = NSImage(data: data) else {
-                image = nil
-                return
-            }
-
-            Self.memoryCache.setObject(fetchedImage, forKey: url as NSURL)
-            image = fetchedImage
-        } catch {
-            image = nil
-        }
+    func sharesCover(with other: Self) -> Bool {
+        guard let podcast else { return self == other }
+        return podcast.id == other.podcast?.id && podcast.rssURL == other.podcast?.rssURL
     }
 }
 
-private struct ArtworkLoadRequest: Hashable {
-    var url: URL?
-    var allowsInsecureHTTP: Bool
+@MainActor
+final class ArtworkLoader: ObservableObject {
+    @Published private var cover: (request: ArtworkLoadRequest, image: NSImage)?
+    private let cache: PodcastArtworkCache
+
+    init(cache: PodcastArtworkCache = .shared) {
+        self.cache = cache
+    }
+
+    func image(for request: ArtworkLoadRequest) -> NSImage? {
+        guard let cover, request.sharesCover(with: cover.request) else { return nil }
+        return cover.image
+    }
+
+    func load(_ request: ArtworkLoadRequest) async {
+        let podcast = request.podcast
+        if image(for: request) == nil {
+            cover = nil
+            if let podcast, let saved = await cache.savedThumbnail(for: podcast),
+               !Task.isCancelled, let image = NSImage(data: saved) {
+                cover = (request, image)
+            }
+        }
+        guard !Task.isCancelled, let url = request.url,
+              let data = try? await cache.thumbnail(
+                from: url, for: podcast, allowsInsecureHTTP: request.allowsInsecureHTTP
+              ), !Task.isCancelled, let image = NSImage(data: data) else { return }
+        cover = (request, image)
+    }
 }

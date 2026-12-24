@@ -33,6 +33,10 @@ public struct JSONFeedCacheStore: FeedCacheStore {
     }
 
     public func deleteCachedFeed(for subscriptionID: UUID) throws {
+        let artwork = PodcastArtworkCache.fileURL(in: directoryURL, for: subscriptionID)
+        if FileManager.default.fileExists(atPath: artwork.path) {
+            try FileManager.default.removeItem(at: artwork)
+        }
         let fileURL = fileURL(for: subscriptionID)
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return
